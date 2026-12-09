@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>แปลด้วยกล้อง</title>
+<meta name="claude:search" content="เว็บแปลภาษาด้วยกล้องแบบสด (live camera translator) หันกล้องไปที่ป้าย เมนู หรือเอกสาร แล้วคำแปลขึ้นทันทีโดยไม่ต้องถ่ายรูป เลือกภาษาปลายทางได้ เช่น ไทย อังกฤษ ญี่ปุ่น จีน เกาหลี หน้าจอเป็นภาพจากกล้องเต็มจอ มีแผงคำแปลด้านล่าง คล้ายโหมดกล้องของ Google Lens หรือ Google Translate">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#F3F1F8;--fg:#1B1830;--muted:#625D82;--accent:#4B3FD0;--accent-fg:#fff;--card:#fff;--line:#D9D5EA;
+  --font:"IBM Plex Sans Thai","Sukhumvit Set","Thonburi","Noto Sans Thai",system-ui,sans-serif;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14122A;--fg:#ECEAFB;--muted:#A19CC4;--accent:#A9B8FF;--accent-fg:#14122A;--card:#1E1B3A;--line:#35305E}}
+:root[data-theme="dark"]{--bg:#14122A;--fg:#ECEAFB;--muted:#A19CC4;--accent:#A9B8FF;--accent-fg:#14122A;--card:#1E1B3A;--line:#35305E}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:16px;line-height:1.55;overflow:hidden}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* start screen */
+.start{height:100%;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:24px;max-width:460px;margin:0 auto}
+.start h1{font-size:2.1rem;line-height:1.2;margin:0;font-weight:600}
+.start p{margin:0;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:6px;font-weight:500}
+.field select{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px}
+.go{background:var(--accent);color:var(--accent-fg);border:0;border-radius:14px;padding:14px 20px;min-height:52px;font-weight:600;cursor:pointer}
+.go:disabled{opacity:.6}
+.field input{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px;width:100%}
+.field[hidden]{display:none}
+.note{font-weight:400;color:var(--muted);font-size:.85rem}
+.err{color:#D2453D;margin:0;min-height:1.5em}
+.consent{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,8,24,.6)}
+.consent[hidden]{display:none}
+.consent .card{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:14px}
+.consent h2{margin:0;font-size:1.3rem;font-weight:600}
+.consent p{margin:0;color:var(--muted)}
+.consent .row{display:flex;gap:10px}
+.consent .row button{flex:1}
+.ghost{background:transparent;border:1px solid var(--line);border-radius:14px;padding:14px 20px;min-height:52px;font-weight:500;cursor:pointer}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .err{color:#FF8A80}}
+
+/* camera stage (always dark, like a camera app) */
+.stage{position:relative;height:100%;background:#000;color:#fff}
+.stage[hidden],.start[hidden]{display:none}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.top{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:10px;align-items:center}
+.glass{background:rgba(16,14,34,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);border-radius:14px;color:#fff}
+.top select{flex:1;min-width:0;padding:10px 12px;min-height:44px;background:rgba(16,14,34,.72);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:14px}
+.top select option{color:#000}
+.pause{padding:10px 16px;min-height:44px;cursor:pointer}
+.sheet{position:absolute;left:12px;right:12px;bottom:12px;max-height:55%;display:flex;flex-direction:column;overflow:hidden}
+.sheet::before{content:"";height:3px;background:linear-gradient(90deg,transparent,#B9C4FF,transparent);background-size:40% 100%;background-repeat:no-repeat;background-position:-40% 0;opacity:0}
+.sheet.busy::before{opacity:1;animation:scan .9s linear infinite}
+@keyframes scan{to{background-position:140% 0}}
+@media (prefers-reduced-motion:reduce){.sheet.busy::before{animation:none;background-position:0 0;background-size:100% 100%}}
+.out{padding:14px 16px 8px;overflow-y:auto;font-size:1.25rem;line-height:1.45;font-weight:500}
+.out p{margin:0 0 .45em}
+.out .hint{font-size:1rem;font-weight:400;color:rgba(255,255,255,.72)}
+.sheet.busy .out.stale{opacity:.55}
+.meta{padding:0 16px 12px;font-size:.85rem;color:rgba(255,255,255,.7);display:flex;justify-content:space-between;gap:12px}
+</style>
+</head>
+<body>
+
+<main class="start" id="start">
+  <h1>แปลด้วยกล้อง</h1>
+  <p>หันกล้องไปที่ป้าย เมนู หรือเอกสาร คำแปลจะขึ้นเองทันที ไม่ต้องกดถ่ายรูป</p>
+  <label class="field">แปลเป็นภาษา
+    <select id="lang1"></select>
+  </label>
+  <button class="go" id="go">เปิดกล้อง</button>
+  <p class="err" id="err" role="alert"></p>
+</main>
+
+<div class="consent" id="consent" role="dialog" aria-modal="true" aria-labelledby="ct" hidden>
+  <div class="card">
+    <h2 id="ct">ขออนุญาตใช้กล้อง</h2>
+    <p>หน้านี้ต้องใช้กล้องเพื่ออ่านข้อความตรงหน้าคุณและแปลให้ทันที ภาพจากกล้องจะถูกส่งไปให้ Claude อ่านเป็นระยะ ส่วนหน้านี้ไม่บันทึกภาพหรือวิดีโอไว้ หลังกด “อนุญาต” เบราว์เซอร์จะถามอีกครั้ง</p>
+    <div class="row">
+      <button class="ghost" id="deny">ไม่ตอนนี้</button>
+      <button class="go" id="allow">อนุญาต</button>
+    </div>
+  </div>
+</div>
+
+<section class="stage" id="stage" hidden>
+  <video id="v" playsinline muted autoplay></video>
+  <div class="top">
+    <select id="lang2" class="glass" aria-label="ภาษาปลายทาง"></select>
+    <button class="glass pause" id="pause">หยุดแปล</button>
+  </div>
+  <div class="sheet glass" id="sheet" aria-live="polite">
+    <div class="out" id="out"><p class="hint">หันกล้องไปที่ข้อความ แล้วถือให้นิ่งสักครู่</p></div>
+    <div class="meta"><span id="status">พร้อมแปล</span><span id="speed"></span></div>
+  </div>
+</section>
+
+<script>
+const LANGS=[["th","ไทย","Thai"],["en","English","English"],["ja","日本語","Japanese"],["zh","中文（简体）","Simplified Chinese"],["ko","한국어","Korean"],["vi","Tiếng Việt","Vietnamese"],["id","Bahasa Indonesia","Indonesian"],["fr","Français","French"],["de","Deutsch","German"],["es","Español","Spanish"]];
+const $=id=>document.getElementById(id);
+const v=$("v"),out=$("out"),sheet=$("sheet"),statusEl=$("status"),speedEl=$("speed"),errEl=$("err");
+let lang="th",sample=null,stream=null,paused=false,busy=false,ctrl=null,reqId=0;
+let prev=null,last=null,lastAt=0,backoffUntil=0;
+const STEADY=5,CHANGE=9,BIG=25,MINGAP=350;
+
+for(const sel of [$("lang1"),$("lang2")]){
+  for(const [c,label] of LANGS){const o=document.createElement("option");o.value=c;o.textContent=label;sel.appendChild(o)}
+  sel.value=lang;
+  sel.addEventListener("change",()=>{lang=sel.value;$("lang1").value=lang;$("lang2").value=lang;last=null});
+}
+
+const small=document.createElement("canvas");small.width=32;small.height=18;
+const sctx=small.getContext("2d",{willReadFrequently:true});
+function sig(){
+  sctx.drawImage(v,0,0,32,18);
+  const d=sctx.getImageData(0,0,32,18).data,g=new Uint8Array(576);
+  for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=(d[i]*3+d[i+1]*6+d[i+2])/10;
+  return g;
+}
+function diff(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
+
+const big=document.createElement("canvas");
+let imgW=800,imgQ=.62,ema=0;
+function adapt(ms){            // slow network: send smaller, lighter frames; fast again: restore
+  ema=ema?ema*.6+ms*.4:ms;
+  if(ema>2000&&imgW>400){imgW-=120;imgQ=Math.max(.45,imgQ-.05)}
+  else if(ema<1000&&imgW<800){imgW=Math.min(800,imgW+80);imgQ=Math.min(.62,imgQ+.03)}
+}
+function grab(){
+  const w=Math.min(imgW,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);
+  big.width=w;big.height=h;big.getContext("2d").drawImage(v,0,0,w,h);
+  return new Promise((res,rej)=>big.toBlob(b=>b?res(b):rej(new Error("capture")),"image/jpeg",imgQ));
+}
+
+function render(text){
+  const lines=text.split("\n").map(s=>s.trim()).filter(Boolean);
+  out.textContent="";out.classList.remove("stale");
+  if(!lines.length||(lines.length===1&&lines[0]==="-")){
+    const p=document.createElement("p");p.className="hint";p.textContent="ยังไม่พบข้อความ ลองเข้าใกล้อีกนิดหรือเพิ่มแสง";out.appendChild(p);return;
+  }
+  for(const l of lines){const p=document.createElement("p");p.textContent=l;out.appendChild(p)}
+}
+function setBusy(b){sheet.classList.toggle("busy",b);if(b)out.classList.add("stale");statusEl.textContent=b?"กำลังแปล…":(paused?"หยุดชั่วคราว":"พร้อมแปล")}
+
+async function apiSample(prompt,o){
+  const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=()=>rej(new Error("read"));r.readAsDataURL(o.images[0])});
+  const resp=await fetch("/api/translate",{method:"POST",signal:o.signal,headers:{"content-type":"application/json"},body:JSON.stringify({image:b64,lang})});
+  if(!resp.ok){throw {code:resp.status===429?"rate_limited":resp.status===503?"quota":"error"}}
+  const rd=resp.body.getReader(),dec=new TextDecoder();let buf="",text="";
+  for(;;){
+    const {done,value}=await rd.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});
+    let i;
+    while((i=buf.indexOf("\n"))>=0){
+      const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
+      if(!line.startsWith("data:"))continue;
+      try{const j=JSON.parse(line.slice(5));
+        if(j.type==="content_block_delta"&&j.delta&&j.delta.text){text+=j.delta.text;if(o.onText)o.onText({text})}}catch(_e){}
+    }
+  }
+  return {text};
+}
+
+function promptFor(){
+  const name=LANGS.find(l=>l[0]===lang)[2];
+  return "Read all text visible in this photo and translate it into "+name+". Detect the source language yourself. "+
+  "Output only the translation, one line per text block, in reading order from top to bottom. Keep it short and natural. "+
+  "Do not explain and do not repeat the original. If the text is already in "+name+", copy it as is. "+
+  "If there is no readable text, output a single hyphen.";
+}
+
+async function translate(){
+  const id=++reqId;busy=true;ctrl=new AbortController();setBusy(true);
+  const t0=performance.now();
+  try{
+    const blob=await grab();
+    const r=await sample(promptFor(),{images:[blob],modelTier:"quick",cache:false,signal:ctrl.signal,
+      onText:({text})=>{if(id!==reqId||!text||/^Thinking/.test(text))return;render(text)}});
+    if(id!==reqId)return;
+    render(r.text);
+    const ms=performance.now()-t0;adapt(ms);
+    speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<800?" (โหมดเน็ตช้า)":"");
+  }catch(e){
+    if(id!==reqId)return;
+    last=null;
+    if(e&&e.code==="rate_limited"){backoffUntil=Date.now()+5000;statusEl.textContent="ใช้งานถี่เกินไป รอสักครู่"}
+    else if(e&&e.code==="quota"){paused=true;$("pause").textContent="แปลต่อ";statusEl.textContent="โควตาการใช้งานวันนี้เต็มแล้ว ลองใหม่พรุ่งนี้"}
+    else if(e&&e.code==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";statusEl.textContent="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
+    else{adapt(4000);statusEl.textContent="แปลไม่สำเร็จ กำลังลองใหม่"}
+    out.classList.remove("stale");
+  }finally{
+    if(id===reqId){busy=false;sheet.classList.remove("busy");if(statusEl.textContent==="กำลังแปล…")statusEl.textContent=paused?"หยุดชั่วคราว":"พร้อมแปล"}
+  }
+}
+
+function tick(){
+  if(navigator.onLine===false){statusEl.textContent="ออฟไลน์ รอสัญญาณเน็ต";return}
+  if(!sample||paused||v.readyState<2||!v.videoWidth||Date.now()<backoffUntil)return;
+  const s=sig(),motion=prev?diff(s,prev):0;prev=s;
+  if(motion>STEADY)return;                 // wait until the camera is held steady
+  const change=last?diff(s,last):99;
+  if(change<CHANGE)return;                 // same scene, nothing new to translate
+  if(busy){if(change>BIG){ctrl.abort();busy=false}else return}
+  if(performance.now()-lastAt<MINGAP)return;
+  last=s;lastAt=performance.now();translate();
+}
+
+$("pause").addEventListener("click",()=>{
+  paused=!paused;$("pause").textContent=paused?"แปลต่อ":"หยุดแปล";
+  if(!paused){last=null}
+  if(!busy)statusEl.textContent=paused?"หยุดชั่วคราว":"พร้อมแปล";
+});
+
+$("go").addEventListener("click",()=>{
+  errEl.textContent="";
+  $("consent").hidden=false;$("allow").focus();
+});
+$("deny").addEventListener("click",()=>{$("consent").hidden=true;errEl.textContent="ยังไม่ได้เปิดกล้อง กด “เปิดกล้อง” เมื่อพร้อม"});
+addEventListener("keydown",e=>{if(e.key==="Escape")$("consent").hidden=true});
+$("allow").addEventListener("click",async()=>{
+  const btn=$("allow");btn.disabled=true;errEl.textContent="";$("consent").hidden=true;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
+  }catch(e){
+    errEl.textContent=e&&e.name==="NotFoundError"?"ไม่พบกล้องในอุปกรณ์นี้":"กล้องถูกบล็อก ให้อนุญาตกล้องที่ไอคอนข้างช่องที่อยู่เว็บ หรือเปิดลิงก์นี้ในแท็บใหม่ แล้วกด “เปิดกล้อง” อีกครั้ง";btn.disabled=false;return;
+  }
+  v.srcObject=stream;
+  try{await v.play()}catch(_){}
+  $("start").hidden=true;$("stage").hidden=false;
+  try{
+    sample=apiSample;
+    if(sample&&sample.limits){const lim=await sample.limits();if(lim&&lim.images===false)sample=null}
+  }catch(_){sample=null}
+  if(!sample){statusEl.textContent="หน้านี้ต้องเปิดใน Claude จึงจะแปลได้"}
+  setInterval(tick,150);
+});
+addEventListener("online",()=>{last=null;statusEl.textContent="พร้อมแปล"});
+addEventListener("pagehide",()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
+</script>
+</body>
+</html>
