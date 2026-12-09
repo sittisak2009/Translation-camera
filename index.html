@@ -127,11 +127,7 @@ async function detectMode(){
     }catch(_){}
     MODE="none";return;
   }
-  try{
-    const r=await fetch(API_BASE+"/healthz",{cache:"no-store"});
-    if(r.ok&&(await r.text()).trim()==="ok"){MODE="server";return}
-  }catch(_){}
-  MODE="none";
+  MODE="server";return;
 }
 let modeReady=detectMode();
 
@@ -159,7 +155,7 @@ async function askModel(blob,signal,onText){
   }
   const image=await toB64(blob);
   const resp=await fetch(API_BASE+"/api/translate",{method:"POST",signal,headers:{"content-type":"application/json"},body:JSON.stringify({image,lang})});
-  if(!resp.ok)throw {code:resp.status===429?"rate_limited":resp.status===503?"quota":"error"};
+  if(!resp.ok)throw {code:resp.status===429?"rate_limited":resp.status===503?"quota":(resp.status===404||resp.status===405)?"no_server":resp.status===500?"no_key":"error"};
   return readSSE(resp,onText);
 }
 
@@ -232,6 +228,8 @@ async function translate(){
     if(c==="timeout"){adapt(9000);backoffUntil=Date.now()+800;note="ช้าเกินไป กำลังลองใหม่"}
     else if(c==="rate_limited"){backoffUntil=Date.now()+5000;note="ใช้งานถี่เกินไป รอสักครู่"}
     else if(c==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";note="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
+    else if(c==="no_server"){paused=true;$("pause").textContent="แปลต่อ";note="เว็บนี้ไม่ได้รันด้วย server.js (ต้องสร้างเป็น Web Service บน Render)"}
+    else if(c==="no_key"){paused=true;$("pause").textContent="แปลต่อ";note="เซิร์ฟเวอร์ยังไม่ได้ตั้ง ANTHROPIC_API_KEY ใน Environment"}
     else if(c==="quota"){paused=true;$("pause").textContent="แปลต่อ";note="โควตาการใช้งานวันนี้เต็มแล้ว ลองใหม่พรุ่งนี้"}
     else{adapt(4000);backoffUntil=Date.now()+1500;note="แปลไม่สำเร็จ กำลังลองใหม่"}
   }finally{
