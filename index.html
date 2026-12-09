@@ -1,10 +1,12 @@
 <!DOCTYPE html>
+<!-- © 2026 STUDIO27F สงวนลิขสิทธิ์ (All rights reserved). แปลด้วยกล้อง สร้างโดย STUDIO27F -->
 <html lang="th">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แปลด้วยกล้อง โดย STUDIO27F</title>
 <meta name="author" content="STUDIO27F">
+<meta name="copyright" content="© 2026 STUDIO27F สงวนลิขสิทธิ์">
 <meta name="claude:search" content="เว็บแปลภาษาด้วยกล้องแบบสด (live camera translator) สร้างโดย STUDIO27F หันกล้องไปที่ป้าย เมนู หรือเอกสาร แล้วคำแปลขึ้นทันทีโดยไม่ต้องกดถ่ายรูป เลือกภาษาปลายทางได้ เช่น ไทย อังกฤษ ญี่ปุ่น จีน เกาหลี ใช้ได้ทั้งในหน้า Claude เว็บที่โฮสต์เอง และไฟล์ในเครื่อง หน้าจอเป็นภาพจากกล้องเต็มจอ มีแผงคำแปลด้านล่าง">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
@@ -30,10 +32,8 @@ button,select{font:inherit;color:inherit}
 .field select{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px}
 .go{background:var(--accent);color:var(--accent-fg);border:0;border-radius:14px;padding:14px 20px;min-height:52px;font-weight:600;cursor:pointer}
 .go:disabled{opacity:.6}
-.field input{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px;width:100%}
-.field[hidden]{display:none}
-.note{font-weight:400;color:var(--muted);font-size:.85rem}
 .credit{margin:8px 0 0;text-align:center;font-size:.9rem;font-weight:500;color:var(--muted)}
+.copy{margin:0;text-align:center;font-size:.8rem;color:var(--muted)}
 .err{color:#D2453D;margin:0;min-height:1.5em}
 .consent{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,8,24,.6)}
 .consent[hidden]{display:none}
@@ -63,6 +63,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .out p{margin:0 0 .45em}
 .out .hint{font-size:1rem;font-weight:400;color:rgba(255,255,255,.72)}
 .sheet.busy .out.stale{opacity:.55}
+.stage .copy{position:absolute;top:calc(env(safe-area-inset-top,0px) + 66px);left:12px;right:12px;color:rgba(255,255,255,.6);text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
 .meta{padding:0 16px 12px;font-size:.85rem;color:rgba(255,255,255,.7);display:flex;justify-content:space-between;gap:12px}
 </style>
 </head>
@@ -74,13 +75,10 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   <label class="field">แปลเป็นภาษา
     <select id="lang1"></select>
   </label>
-  <label class="field" id="keyRow" hidden>Anthropic API key
-    <input id="key" type="password" autocomplete="off" placeholder="sk-ant-...">
-    <span class="note">ใช้เฉพาะเมื่อเปิดเป็นไฟล์ในเครื่อง เก็บไว้ในเบราว์เซอร์ของคุณเท่านั้น</span>
-  </label>
   <button class="go" id="go">เปิดกล้อง</button>
   <p class="err" id="err" role="alert"></p>
   <p class="credit">สร้างโดย STUDIO27F</p>
+  <p class="copy">© 2026 STUDIO27F สงวนลิขสิทธิ์</p>
 </main>
 
 <div class="consent" id="consent" role="dialog" aria-modal="true" aria-labelledby="ct" hidden>
@@ -100,6 +98,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
     <select id="lang2" class="glass" aria-label="ภาษาปลายทาง"></select>
     <button class="glass pause" id="pause">หยุดแปล</button>
   </div>
+  <p class="copy">© 2026 STUDIO27F สงวนลิขสิทธิ์</p>
   <div class="sheet glass" id="sheet" aria-live="polite">
     <div class="out" id="out"><p class="hint">หันกล้องไปที่ข้อความ แล้วถือให้นิ่งสักครู่</p></div>
     <div class="meta"><span id="status">พร้อมแปล</span><span id="speed"></span></div>
@@ -114,9 +113,13 @@ let lang="th",sample=null,stream=null,paused=false,busy=false,ctrl=null,reqId=0;
 let prev=null,last=null,lastAt=0,backoffUntil=0;
 const STEADY=5,CHANGE=9,BIG=25,MINGAP=350;
 
-// เลือกวิธีแปลอัตโนมัติ: Claude (เปิดในหน้า Claude) > เซิร์ฟเวอร์ของเว็บ > API key (ไฟล์ในเครื่อง)
-let MODE="",API_KEY="",served=0,claudeSample=null,ready=false;
-const modeReady=(async()=>{
+// ที่อยู่เซิร์ฟเวอร์แปล: เว้นว่างไว้ = ใช้เซิร์ฟเวอร์เดียวกับหน้านี้ (กรณีโฮสต์ index.html กับ server.js ที่เดียวกัน)
+// ถ้าเอา index.html ไปวางที่อื่น ให้ใส่ที่อยู่เต็ม เช่น "https://ชื่อแอป.onrender.com"
+const API_BASE="";
+
+// เลือกวิธีแปลอัตโนมัติ: Claude (เปิดในหน้า Claude) > เซิร์ฟเวอร์ของเว็บ ผู้ใช้ไม่ต้องใส่คีย์
+let MODE="",served=0,claudeSample=null,ready=false;
+async function detectMode(){
   if(window.claude&&claude.use){
     try{
       const s=await claude.use("sample");
@@ -125,12 +128,12 @@ const modeReady=(async()=>{
     MODE="none";return;
   }
   try{
-    const r=await fetch("/healthz",{cache:"no-store"});
+    const r=await fetch(API_BASE+"/healthz",{cache:"no-store"});
     if(r.ok&&(await r.text()).trim()==="ok"){MODE="server";return}
   }catch(_){}
-  MODE="key";$("keyRow").hidden=false;
-  try{$("key").value=localStorage.getItem("ak")||""}catch(_){}
-})();
+  MODE="none";
+}
+let modeReady=detectMode();
 
 function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=()=>rej(new Error("read"));r.readAsDataURL(blob)})}
 async function readSSE(resp,onText){
@@ -155,16 +158,8 @@ async function askModel(blob,signal,onText){
     return r.text;
   }
   const image=await toB64(blob);
-  let resp;
-  if(MODE==="server"){
-    resp=await fetch("/api/translate",{method:"POST",signal,headers:{"content-type":"application/json"},body:JSON.stringify({image,lang})});
-  }else{
-    resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal,
-      headers:{"content-type":"application/json","x-api-key":API_KEY,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-      body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:250,stream:true,
-        messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:image}},{type:"text",text:promptFor()}]}]})});
-  }
-  if(!resp.ok)throw {code:(resp.status===401||resp.status===403)?"bad_key":resp.status===429?"rate_limited":resp.status===503?"quota":"error"};
+  const resp=await fetch(API_BASE+"/api/translate",{method:"POST",signal,headers:{"content-type":"application/json"},body:JSON.stringify({image,lang})});
+  if(!resp.ok)throw {code:resp.status===429?"rate_limited":resp.status===503?"quota":"error"};
   return readSSE(resp,onText);
 }
 
@@ -237,7 +232,6 @@ async function translate(){
     if(c==="timeout"){adapt(9000);backoffUntil=Date.now()+800;note="ช้าเกินไป กำลังลองใหม่"}
     else if(c==="rate_limited"){backoffUntil=Date.now()+5000;note="ใช้งานถี่เกินไป รอสักครู่"}
     else if(c==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";note="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
-    else if(c==="bad_key"){paused=true;$("pause").textContent="แปลต่อ";note="API key ไม่ถูกต้อง โหลดหน้าใหม่แล้วใส่คีย์อีกครั้ง"}
     else if(c==="quota"){paused=true;$("pause").textContent="แปลต่อ";note="โควตาการใช้งานวันนี้เต็มแล้ว ลองใหม่พรุ่งนี้"}
     else{adapt(4000);backoffUntil=Date.now()+1500;note="แปลไม่สำเร็จ กำลังลองใหม่"}
   }finally{
@@ -267,15 +261,14 @@ $("pause").addEventListener("click",()=>{
 
 $("go").addEventListener("click",async()=>{
   errEl.textContent="";await modeReady;
-  if(MODE==="none"){errEl.textContent="ต้องล็อกอิน Claude และอนุญาตให้ใช้ Claude ในหน้านี้ จึงจะแปลได้";return}
-  if(MODE==="key"&&!$("key").value.trim()){errEl.textContent="ใส่ API key ก่อนเปิดกล้อง";$("key").focus();return}
+  if(MODE==="none"){modeReady=detectMode();await modeReady}
+  if(MODE==="none"){errEl.textContent=window.claude?"ต้องล็อกอิน Claude และอนุญาตให้ใช้ Claude ในหน้านี้ จึงจะแปลได้":"เชื่อมต่อเซิร์ฟเวอร์แปลไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง";return}
   $("consent").hidden=false;$("allow").focus();
 });
 $("deny").addEventListener("click",()=>{$("consent").hidden=true;errEl.textContent="ยังไม่ได้เปิดกล้อง กด “เปิดกล้อง” เมื่อพร้อม"});
 addEventListener("keydown",e=>{if(e.key==="Escape")$("consent").hidden=true});
 $("allow").addEventListener("click",async()=>{
   const btn=$("allow");btn.disabled=true;errEl.textContent="";$("consent").hidden=true;
-  if(MODE==="key"){API_KEY=$("key").value.trim();try{localStorage.setItem("ak",API_KEY)}catch(_){}}
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
   }catch(e){

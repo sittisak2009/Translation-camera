@@ -2,6 +2,9 @@
   "name": "camera-translator",
   "version": "1.0.0",
   "private": true,
+  "author": "STUDIO27F",
+  "license": "UNLICENSED",
+  "copyright": "© 2026 STUDIO27F สงวนลิขสิทธิ์",
   "scripts": { "start": "node server.js" },
   "engines": { "node": ">=18" }
 }

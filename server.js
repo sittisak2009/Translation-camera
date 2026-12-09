@@ -1,3 +1,4 @@
+// © 2026 STUDIO27F สงวนลิขสิทธิ์ (All rights reserved)
 // เซิร์ฟเวอร์เล็กๆ ที่ถือ API key ไว้เอง ผู้ใช้ไม่ต้องใส่คีย์
 const http = require("http"), fs = require("fs"), path = require("path");
 
@@ -10,6 +11,8 @@ const DAILY_ALL = +process.env.DAILY_TOTAL || 20000;  // ทั้งเว็�
 
 const LANGS = { th: "Thai", en: "English", ja: "Japanese", zh: "Simplified Chinese", ko: "Korean",
   vi: "Vietnamese", id: "Indonesian", fr: "French", de: "German", es: "Spanish" };
+const ORIGIN = process.env.ALLOW_ORIGIN || "*";      // โดเมนที่อนุญาตให้เรียกใช้จากหน้าเว็บที่โฮสต์ที่อื่น
+const CORS = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const html = fs.readFileSync(path.join(__dirname, "index.html"));
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -32,7 +35,7 @@ setInterval(() => {
 }, 300000).unref();
 
 function send(res, code, obj) {
-  res.writeHead(code, { "content-type": "application/json" });
+  res.writeHead(code, { ...CORS, "content-type": "application/json" });
   res.end(JSON.stringify(obj));
 }
 function readBody(req, max) {
@@ -56,7 +59,8 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "permissions-policy": "camera=(self)", "cache-control": "no-cache" });
       return res.end(html);
     }
-    if (req.method === "GET" && req.url === "/healthz") { res.writeHead(200); return res.end("ok"); }
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+    if (req.method === "GET" && req.url === "/healthz") { res.writeHead(200, CORS); return res.end("ok"); }
 
     if (req.method === "POST" && req.url === "/api/translate") {
       if (!KEY) return send(res, 500, { error: "ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY บนเซิร์ฟเวอร์" });
@@ -81,7 +85,7 @@ http.createServer(async (req, res) => {
             { type: "text", text: promptFor(name) }] }] })
       });
       if (!up.ok) { console.error("upstream status", up.status); return send(res, 502, { error: "upstream" }); }
-      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "x-accel-buffering": "no" });
+      res.writeHead(200, { ...CORS, "content-type": "text/event-stream", "cache-control": "no-cache", "x-accel-buffering": "no" });
       for await (const chunk of up.body) res.write(chunk);
       return res.end();
     }
