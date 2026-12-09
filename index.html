@@ -164,6 +164,147 @@ async function askModel(blob,signal,onText){
   return readSSE(resp,onText);
 }
 
+
+// ===== โหมดสำรอง: อ่านตัวอักษรในเครื่อง (OCR) + คลังศัพท์ ใช้เมื่อเซิร์ฟเวอร์/AI ใช้ไม่ได้ =====
+const DICT=`ทางออก|Exit|出口|出口|출구|Lối ra|Keluar|Sortie|Ausgang|Salida
+ทางเข้า|Entrance|入口|入口|입구|Lối vào|Masuk|Entrée|Eingang|Entrada
+ห้องน้ำ|Toilet|トイレ|洗手间|화장실|Nhà vệ sinh|Toilet|Toilettes|Toilette|Aseos
+ผู้ชาย|Men|男性|男|남자|Nam|Pria|Hommes|Herren|Hombres
+ผู้หญิง|Women|女性|女|여자|Nữ|Wanita|Femmes|Damen|Mujeres
+เปิด|Open|営業中|营业中|영업 중|Mở cửa|Buka|Ouvert|Geöffnet|Abierto
+ปิด|Closed|閉店|已打烊|닫힘|Đóng cửa|Tutup|Fermé|Geschlossen|Cerrado
+ห้ามเข้า|No entry|立入禁止|禁止入内|출입 금지|Cấm vào|Dilarang masuk|Entrée interdite|Zutritt verboten|Prohibido el paso
+ห้ามสูบบุหรี่|No smoking|禁煙|禁止吸烟|금연|Cấm hút thuốc|Dilarang merokok|Interdit de fumer|Rauchen verboten|Prohibido fumar
+ระวัง|Caution|注意|注意|주의|Cẩn thận|Awas|Attention|Achtung|Precaución
+อันตราย|Danger|危険|危险|위험|Nguy hiểm|Bahaya|Danger|Gefahr|Peligro
+ผลัก|Push|押す|推|미시오|Đẩy|Dorong|Poussez|Drücken|Empujar
+ดึง|Pull|引く|拉|당기시오|Kéo|Tarik|Tirez|Ziehen|Tirar
+ราคา|Price|価格|价格|가격|Giá|Harga|Prix|Preis|Precio
+ลดราคา|Sale|セール|打折|세일|Giảm giá|Diskon|Soldes|Angebot|Rebajas
+ฟรี|Free|無料|免费|무료|Miễn phí|Gratis|Gratuit|Kostenlos|Gratis
+เมนู|Menu|メニュー|菜单|메뉴|Thực đơn|Menu|Menu|Speisekarte|Menú
+อาหาร|Food|食べ物|食物|음식|Đồ ăn|Makanan|Nourriture|Essen|Comida
+เครื่องดื่ม|Drinks|飲み物|饮料|음료|Đồ uống|Minuman|Boissons|Getränke|Bebidas
+น้ำ|Water|水|水|물|Nước|Air|Eau|Wasser|Agua
+ข้าว|Rice|ご飯|米饭|밥|Cơm|Nasi|Riz|Reis|Arroz
+ไก่|Chicken|鶏肉|鸡肉|닭고기|Gà|Ayam|Poulet|Hähnchen|Pollo
+หมู|Pork|豚肉|猪肉|돼지고기|Thịt heo|Babi|Porc|Schweinefleisch|Cerdo
+เนื้อ|Beef|牛肉|牛肉|소고기|Thịt bò|Daging sapi|Bœuf|Rindfleisch|Ternera
+ปลา|Fish|魚|鱼|생선|Cá|Ikan|Poisson|Fisch|Pescado
+กุ้ง|Shrimp|エビ|虾|새우|Tôm|Udang|Crevette|Garnele|Gambas
+ผัก|Vegetables|野菜|蔬菜|채소|Rau|Sayuran|Légumes|Gemüse|Verduras
+ผลไม้|Fruit|果物|水果|과일|Trái cây|Buah|Fruits|Obst|Fruta
+กาแฟ|Coffee|コーヒー|咖啡|커피|Cà phê|Kopi|Café|Kaffee|Café
+ชา|Tea|お茶|茶|차|Trà|Teh|Thé|Tee|Té
+เบียร์|Beer|ビール|啤酒|맥주|Bia|Bir|Bière|Bier|Cerveza
+นม|Milk|牛乳|牛奶|우유|Sữa|Susu|Lait|Milch|Leche
+น้ำแข็ง|Ice|氷|冰|얼음|Đá|Es|Glaçons|Eis|Hielo
+เผ็ด|Spicy|辛い|辣|매운|Cay|Pedas|Épicé|Scharf|Picante
+หวาน|Sweet|甘い|甜|단|Ngọt|Manis|Sucré|Süß|Dulce
+ขนมปัง|Bread|パン|面包|빵|Bánh mì|Roti|Pain|Brot|Pan
+ไข่|Egg|卵|鸡蛋|계란|Trứng|Telur|Œuf|Ei|Huevo
+ซุป|Soup|スープ|汤|수프|Súp|Sup|Soupe|Suppe|Sopa
+สลัด|Salad|サラダ|沙拉|샐러드|Salad|Salad|Salade|Salat|Ensalada
+ของหวาน|Dessert|デザート|甜点|디저트|Tráng miệng|Hidangan penutup|Dessert|Nachtisch|Postre
+ห้ามถ่ายรูป|No photos|撮影禁止|禁止拍照|촬영 금지|Cấm chụp ảnh|Dilarang memotret|Photos interdites|Fotografieren verboten|Prohibido fotografiar
+โรงพยาบาล|Hospital|病院|医院|병원|Bệnh viện|Rumah sakit|Hôpital|Krankenhaus|Hospital
+ร้านขายยา|Pharmacy|薬局|药店|약국|Hiệu thuốc|Apotek|Pharmacie|Apotheke|Farmacia
+ตำรวจ|Police|警察|警察|경찰|Cảnh sát|Polisi|Police|Polizei|Policía
+สนามบิน|Airport|空港|机场|공항|Sân bay|Bandara|Aéroport|Flughafen|Aeropuerto
+สถานี|Station|駅|车站|역|Nhà ga|Stasiun|Gare|Bahnhof|Estación
+รถไฟ|Train|電車|火车|기차|Tàu hỏa|Kereta|Train|Zug|Tren
+รถเมล์|Bus|バス|公交车|버스|Xe buýt|Bus|Bus|Bus|Autobús
+แท็กซี่|Taxi|タクシー|出租车|택시|Taxi|Taksi|Taxi|Taxi|Taxi
+ที่จอดรถ|Parking|駐車場|停车场|주차장|Bãi đỗ xe|Parkir|Parking|Parkplatz|Aparcamiento
+ลิฟต์|Elevator|エレベーター|电梯|엘리베이터|Thang máy|Lift|Ascenseur|Aufzug|Ascensor
+บันได|Stairs|階段|楼梯|계단|Cầu thang|Tangga|Escaliers|Treppe|Escaleras
+ชำระเงิน|Checkout|お会計|收银台|계산대|Thanh toán|Kasir|Caisse|Kasse|Caja
+เงินสด|Cash|現金|现金|현금|Tiền mặt|Tunai|Espèces|Bargeld|Efectivo
+บัตรเครดิต|Credit card|クレジットカード|信用卡|신용카드|Thẻ tín dụng|Kartu kredit|Carte de crédit|Kreditkarte|Tarjeta de crédito
+ตู้เอทีเอ็ม|ATM|ATM|ATM|ATM|ATM|ATM|Distributeur|Geldautomat|Cajero automático
+โรงแรม|Hotel|ホテル|酒店|호텔|Khách sạn|Hotel|Hôtel|Hotel|Hotel
+ร้านอาหาร|Restaurant|レストラン|餐厅|레스토랑|Nhà hàng|Restoran|Restaurant|Restaurant|Restaurante
+ขอบคุณ|Thank you|ありがとう|谢谢|감사합니다|Cảm ơn|Terima kasih|Merci|Danke|Gracias
+สวัสดี|Hello|こんにちは|你好|안녕하세요|Xin chào|Halo|Bonjour|Hallo|Hola
+ยินดีต้อนรับ|Welcome|ようこそ|欢迎光临|환영합니다|Chào mừng|Selamat datang|Bienvenue|Willkommen|Bienvenido
+ถังขยะ|Trash|ゴミ箱|垃圾桶|쓰레기통|Thùng rác|Tempat sampah|Poubelle|Mülleimer|Basura
+ฉุกเฉิน|Emergency|非常|紧急|비상|Khẩn cấp|Darurat|Urgence|Notfall|Emergencia
+ทางหนีไฟ|Fire exit|非常口|安全出口|비상구|Lối thoát hiểm|Pintu darurat|Sortie de secours|Notausgang|Salida de emergencia
+ห้ามจอด|No parking|駐車禁止|禁止停车|주차 금지|Cấm đỗ xe|Dilarang parkir|Stationnement interdit|Parken verboten|Prohibido aparcar
+ช้าลง|Slow|徐行|减速慢行|서행|Chạy chậm|Pelan-pelan|Ralentir|Langsam|Despacio
+หยุด|Stop|止まれ|停|정지|Dừng lại|Berhenti|Stop|Halt|Alto
+ถอดรองเท้า|Remove shoes|靴を脱いでください|请脱鞋|신발을 벗어주세요|Vui lòng cởi giày|Lepas sepatu|Enlevez vos chaussures|Schuhe ausziehen|Quítese los zapatos
+ว่าง|Vacant|空き|空闲|비어 있음|Còn trống|Kosong|Libre|Frei|Libre
+เต็ม|Full|満席|已满|만석|Hết chỗ|Penuh|Complet|Voll|Completo`.split("\n").map(r=>r.split("|"));
+let fallback=false,failCount=0,nextServerTry=0,fallbackWhy="",ocrWorker=null,ocrLoading=null;
+const offlineOn=()=>fallback&&MODE==="server";
+function why(e){
+  const c=e&&e.code,st=e&&e.status;
+  if(c==="no_server")return "เซิร์ฟเวอร์ไม่ใช่ Web Service";
+  if(c==="no_key")return "ยังไม่ตั้ง ANTHROPIC_API_KEY";
+  if(c==="quota")return "โควตาเต็ม";
+  if(c==="upstream"){
+    if(st===401||st===403)return "API key ผิด";
+    if(st===404)return "ชื่อโมเดลผิด";
+    if(st===400||st===402)return "บัญชี Anthropic ใช้ไม่ได้/เครดิตหมด";
+    return "Claude ตอบผิดพลาด "+st;
+  }
+  return "เชื่อมต่อ AI ไม่ได้";
+}
+function loadOCR(){
+  if(ocrLoading)return ocrLoading;
+  ocrLoading=(async()=>{
+    if(!window.Tesseract){
+      await new Promise((res,rej)=>{const s=document.createElement("script");
+        s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=res;s.onerror=()=>rej(new Error("ocr"));document.head.appendChild(s)});
+    }
+    ocrWorker=await Tesseract.createWorker("eng+tha+jpn+chi_sim+kor",1,{
+      logger:m=>{if(!ocrWorker&&m&&m.progress!=null)statusEl.textContent="กำลังโหลดโหมดสำรอง "+Math.round(m.progress*100)+"% (ครั้งแรกครั้งเดียว)"}});
+  })().catch(e=>{ocrLoading=null;throw e});
+  return ocrLoading;
+}
+const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+function dictTranslate(raw){
+  if(raw.replace(/[^\p{L}\p{N}]/gu,"").length<2)return "-";
+  const idx=LANGS.findIndex(l=>l[0]===lang),text=raw.toLowerCase(),cand=[];
+  for(const row of DICT)for(let c=0;c<row.length;c++){
+    if(c===idx)continue;
+    const t=row[c].toLowerCase();let at=-1;
+    if(/^[a-z\u00c0-\u024f ]+$/.test(t)){const m=new RegExp("(?<![\\p{L}])"+esc(t)+"(?![\\p{L}])","iu").exec(text);if(m)at=m.index}
+    else at=text.indexOf(t);
+    if(at>=0)cand.push({s:at,e:at+t.length,src:row[c],out:row[idx]});
+  }
+  cand.sort((a,b)=>(b.e-b.s)-(a.e-a.s));
+  const kept=[];
+  for(const x of cand)if(!kept.some(k=>x.s<k.e&&k.s<x.e))kept.push(x);
+  kept.sort((a,b)=>a.s-b.s);
+  if(!kept.length)return "ไม่พบคำนี้ในคลังศัพท์: "+raw.slice(0,100);
+  return kept.map(k=>k.src+" → "+k.out).join("\n");
+}
+async function offlineTranslate(blob,signal){
+  await loadOCR();
+  const r=await ocrWorker.recognize(blob);
+  return dictTranslate((r.data.text||"").replace(/\s+/g," ").trim());
+}
+// ลองเรียก AI ก่อน ถ้าไม่ได้ให้ใช้โหมดสำรองทันที ไม่ปล่อยให้หน้าจอว่าง
+async function run(blob,signal,onText){
+  if(offlineOn()&&Date.now()<nextServerTry)return offlineTranslate(blob,signal);
+  try{
+    const t=await askModel(blob,signal,onText);
+    failCount=0;fallback=false;fallbackWhy="";
+    return t;
+  }catch(e){
+    const c=e&&e.code;
+    if(MODE==="server"&&!signal.aborted&&c!=="rate_limited"){
+      failCount++;
+      const hard=c==="upstream"||c==="no_server"||c==="no_key"||c==="quota";
+      if(hard||failCount>=2){fallback=true;fallbackWhy=why(e);nextServerTry=Date.now()+(hard?60000:20000)}
+      if(fallback)return offlineTranslate(blob,signal);
+    }
+    throw e;
+  }
+}
+
 for(const sel of [$("lang1"),$("lang2")]){
   for(const [c,label] of LANGS){const o=document.createElement("option");o.value=c;o.textContent=label;sel.appendChild(o)}
   sel.value=lang;
@@ -188,9 +329,9 @@ function adapt(ms){            // เน็ตช้า: ส่งภาพเ�
   else if(ema<700&&imgW<640){imgW=Math.min(640,imgW+64);imgQ=Math.min(.55,imgQ+.02)}
 }
 function grab(){
-  const w=Math.min(imgW,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);
+  const w=Math.min(offlineOn()?960:imgW,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);
   big.width=w;big.height=h;big.getContext("2d").drawImage(v,0,0,w,h);
-  return new Promise((res,rej)=>big.toBlob(b=>b?res(b):rej(new Error("capture")),"image/jpeg",imgQ));
+  return new Promise((res,rej)=>big.toBlob(b=>b?res(b):rej(new Error("capture")),"image/jpeg",offlineOn()?.8:imgQ));
 }
 
 function render(text){
@@ -217,22 +358,23 @@ async function translate(){
   const id=++reqId;busy=true;ctrl=new AbortController();setBusy(true);
   const t0=performance.now();let note="",timer;
   // ครั้งแรกรอได้นานกว่า เผื่อมีหน้าต่างขออนุญาตขึ้นมา ครั้งต่อไปเกิน 9 วิ ยกเลิกแล้วลองใหม่
-  const guard=new Promise((_,rej)=>{timer=setTimeout(()=>{ctrl.abort();rej({code:"timeout"})},served===0?25000:9000)});
+  const guard=new Promise((_,rej)=>{timer=setTimeout(()=>{ctrl.abort();rej({code:"timeout"})},(offlineOn()&&!ocrWorker)?90000:(served===0?25000:9000))});
   guard.catch(()=>{});
   try{
     const blob=await grab();
-    const p=askModel(blob,ctrl.signal,text=>{if(id===reqId)render(text)});
+    const p=run(blob,ctrl.signal,text=>{if(id===reqId)render(text)});
     p.catch(()=>{});
     const text=await Promise.race([p,guard]);
     if(id!==reqId)return;
     render(text);served++;
-    const ms=performance.now()-t0;adapt(ms);
-    speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<576?" (โหมดเน็ตช้า)":"");
+    const ms=performance.now()-t0;
+    if(offlineOn())speedEl.textContent="โหมดสำรอง · "+fallbackWhy;
+    else{adapt(ms);speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<576?" (โหมดเน็ตช้า)":"")}
   }catch(e){
     if(id!==reqId)return;
     last=null;out.classList.remove("stale");
     const c=e&&e.code;
-    if(c==="timeout"){adapt(9000);backoffUntil=Date.now()+800;note="ช้าเกินไป กำลังลองใหม่"}
+    if(c==="timeout"){if(MODE==="server"&&++failCount>=3){fallback=true;fallbackWhy="เซิร์ฟเวอร์ตอบช้า";nextServerTry=Date.now()+20000}adapt(9000);backoffUntil=Date.now()+800;note="ช้าเกินไป กำลังลองใหม่"}
     else if(c==="rate_limited"){backoffUntil=Date.now()+5000;note="ใช้งานถี่เกินไป รอสักครู่"}
     else if(c==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";note="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
     else if(c==="upstream"){

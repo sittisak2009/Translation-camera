@@ -5,9 +5,9 @@ const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 3000;
 const KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = process.env.MODEL || "claude-haiku-5-5";
-const PER_MIN = +process.env.RATE_PER_MIN || 240;     // ต่อ IP ต่อนาที (แปลต่อเนื่อง จึงตั้งสูงขึ้น)
-const DAILY_IP = +process.env.DAILY_PER_IP || 5000;   // ต่อ IP ต่อวัน
-const DAILY_ALL = +process.env.DAILY_TOTAL || 20000;  // ทั้งเว็บต่อวัน (กันค่าใช้จ่ายบานปลาย)
+const PER_MIN = +process.env.RATE_PER_MIN || 0;      // ต่อ IP ต่อนาที (0 = ไม่จำกัด)
+const DAILY_IP = +process.env.DAILY_PER_IP || 0;   // ต่อ IP ต่อวัน (0 = ไม่จำกัด)
+const DAILY_ALL = +process.env.DAILY_TOTAL || 0;  // ทั้งเว็บต่อวัน (0 = ไม่จำกัด)
 
 const LANGS = { th: "Thai", en: "English", ja: "Japanese", zh: "Simplified Chinese", ko: "Korean",
   vi: "Vietnamese", id: "Indonesian", fr: "French", de: "German", es: "Spanish" };
@@ -22,9 +22,9 @@ let day = today(), total = 0;
 function allow(ip) {
   const now = Date.now();
   if (today() !== day) { day = today(); daily.clear(); total = 0; }
-  if (total >= DAILY_ALL || (daily.get(ip) || 0) >= DAILY_IP) return 503;
+  if ((DAILY_ALL && total >= DAILY_ALL) || (DAILY_IP && (daily.get(ip) || 0) >= DAILY_IP)) return 503;
   const arr = (hits.get(ip) || []).filter(t => now - t < 60000);
-  if (arr.length >= PER_MIN) { hits.set(ip, arr); return 429; }
+  if (PER_MIN && arr.length >= PER_MIN) { hits.set(ip, arr); return 429; }
   arr.push(now); hits.set(ip, arr);
   daily.set(ip, (daily.get(ip) || 0) + 1); total++;
   return 200;
