@@ -63,7 +63,7 @@ http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/healthz") { res.writeHead(200, CORS); return res.end("ok"); }
 
     if (req.method === "POST" && req.url === "/api/translate") {
-      if (!KEY) return send(res, 500, { error: "ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY บนเซิร์ฟเวอร์" });
+      if (!KEY) return send(res, 500, { error: "no_key" });
       const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress;
       const st = allow(ip);
       if (st !== 200) return send(res, st, { error: "limit" });
@@ -84,7 +84,11 @@ http.createServer(async (req, res) => {
             { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
             { type: "text", text: promptFor(name) }] }] })
       });
-      if (!up.ok) { console.error("upstream status", up.status); return send(res, 502, { error: "upstream" }); }
+      if (!up.ok) {
+        let detail = ""; try { detail = (await up.text()).slice(0, 300); } catch (_) {}
+        console.error("upstream status", up.status, detail);
+        return send(res, 502, { error: "upstream", status: up.status, detail });
+      }
       res.writeHead(200, { ...CORS, "content-type": "text/event-stream", "cache-control": "no-cache", "x-accel-buffering": "no" });
       for await (const chunk of up.body) res.write(chunk);
       return res.end();
