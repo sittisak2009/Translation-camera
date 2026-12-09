@@ -137,6 +137,24 @@ http.createServer(async (req, res) => {
         : j => j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content);
       return res.end();
     }
+    if (req.method === "GET" && req.url === "/diag") {   // เปิดในเบราว์เซอร์เพื่อเช็กว่า AI ตอบได้ไหม และช้าแค่ไหน
+      const out = { provider: PROVIDER, model: MODEL, hasKey: !!KEY };
+      if (!KEY) return send(res, 200, { ...out, error: "ยังไม่ได้ตั้งคีย์ใน Environment" });
+      try {
+        const t0 = Date.now(); let r;
+        if (PROVIDER === "gemini")
+          r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(MODEL) + ":generateContent", { method: "POST",
+            headers: { "content-type": "application/json", "x-goog-api-key": KEY }, body: JSON.stringify({ contents: [{ parts: [{ text: "Reply with the word ok" }] }] }) });
+        else if (PROVIDER === "openai")
+          r = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST",
+            headers: { "content-type": "application/json", authorization: "Bearer " + KEY }, body: JSON.stringify({ model: MODEL, max_completion_tokens: 10, messages: [{ role: "user", content: "Reply with the word ok" }] }) });
+        else
+          r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+            headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODEL, max_tokens: 10, messages: [{ role: "user", content: "Reply with the word ok" }] }) });
+        out.status = r.status; out.ms = Date.now() - t0; out.detail = (await r.text()).slice(0, 400);
+      } catch (e) { out.error = String(e && e.message || e); }
+      return send(res, 200, out);
+    }
     res.writeHead(404); res.end("not found");
   } catch (e) {
     if (!res.headersSent) res.writeHead(500);

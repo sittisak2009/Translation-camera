@@ -302,7 +302,7 @@ async function run(blob,signal,onText){
     if(MODE==="server"&&!signal.aborted){
       failCount++;
       const hard=c==="upstream"||c==="no_server"||c==="no_key"||c==="quota";
-      if(hard||failCount>=2){fallback=true;fallbackWhy=why(e);nextServerTry=Date.now()+(hard?60000:20000)}
+      if(hard||failCount>=3){fallback=true;fallbackWhy=why(e);nextServerTry=Date.now()+(hard?60000:20000)}
       if(fallback)return offlineTranslate(blob,signal);
     }
     throw e;
@@ -326,11 +326,11 @@ function sig(){
 function diff(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
 
 const big=document.createElement("canvas");
-let imgW=576,imgQ=.5,ema=0;
+let imgW=800,imgQ=.65,ema=0;
 function adapt(ms){            // เน็ตช้า: ส่งภาพเล็กลง เน็ตเร็ว: ค่อยๆ กลับมาคมขึ้น
   ema=ema?ema*.6+ms*.4:ms;
-  if(ema>1800&&imgW>320){imgW=Math.max(320,imgW-96);imgQ=Math.max(.4,imgQ-.04)}
-  else if(ema<700&&imgW<640){imgW=Math.min(640,imgW+64);imgQ=Math.min(.55,imgQ+.02)}
+  if(ema>2800&&imgW>480){imgW=Math.max(480,imgW-96);imgQ=Math.max(.5,imgQ-.04)}
+  else if(ema<1300&&imgW<1024){imgW=Math.min(1024,imgW+64);imgQ=Math.min(.72,imgQ+.02)}
 }
 function grab(){
   const w=Math.min(offlineOn()?960:imgW,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);
@@ -371,9 +371,10 @@ async function translate(){
     const text=await Promise.race([p,guard]);
     if(id!==reqId)return;
     render(text);served++;
+    if(offlineOn()){const w=document.createElement("p");w.className="hint";w.textContent="⚠ AI ใช้ไม่ได้ ("+fallbackWhy+") กำลังใช้โหมดสำรองที่แปลได้เฉพาะคำในคลัง";out.prepend(w)}
     const ms=performance.now()-t0;
     if(offlineOn())speedEl.textContent="โหมดสำรอง · "+fallbackWhy;
-    else{adapt(ms);speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<576?" (โหมดเน็ตช้า)":"")}
+    else{adapt(ms);speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<640?" (โหมดเน็ตช้า)":"")}
   }catch(e){
     if(id!==reqId)return;
     last=null;out.classList.remove("stale");
