@@ -5,8 +5,8 @@ const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 3000;
 const KEY = process.env.ANTHROPIC_API_KEY;
 const MODEL = process.env.MODEL || "claude-haiku-5-5";
-const PER_MIN = +process.env.RATE_PER_MIN || 80;      // ต่อ IP ต่อนาที
-const DAILY_IP = +process.env.DAILY_PER_IP || 2000;   // ต่อ IP ต่อวัน
+const PER_MIN = +process.env.RATE_PER_MIN || 240;     // ต่อ IP ต่อนาที (แปลต่อเนื่อง จึงตั้งสูงขึ้น)
+const DAILY_IP = +process.env.DAILY_PER_IP || 5000;   // ต่อ IP ต่อวัน
 const DAILY_ALL = +process.env.DAILY_TOTAL || 20000;  // ทั้งเว็บต่อวัน (กันค่าใช้จ่ายบานปลาย)
 
 const LANGS = { th: "Thai", en: "English", ja: "Japanese", zh: "Simplified Chinese", ko: "Korean",
@@ -50,7 +50,8 @@ function promptFor(name) {
   return "Read all text visible in this photo and translate it into " + name + ". Detect the source language yourself. " +
     "Output only the translation, one line per text block, in reading order from top to bottom. Keep it short and natural. " +
     "Do not explain and do not repeat the original. If the text is already in " + name + ", copy it as is. " +
-    "If there is no readable text, output a single hyphen.";
+    "The image may be blurry, dark, tilted or partly cut off: still read and translate whatever letters you can make out, even a few words, and never ask for a better photo. " +
+    "If there is no readable text at all, output a single hyphen.";
 }
 
 http.createServer(async (req, res) => {
@@ -79,7 +80,7 @@ http.createServer(async (req, res) => {
       const up = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ac.signal,
         headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 250, stream: true,
+        body: JSON.stringify({ model: MODEL, max_tokens: 200, stream: true,
           messages: [{ role: "user", content: [
             { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
             { type: "text", text: promptFor(name) }] }] })

@@ -111,7 +111,8 @@ const $=id=>document.getElementById(id);
 const v=$("v"),out=$("out"),sheet=$("sheet"),statusEl=$("status"),speedEl=$("speed"),errEl=$("err");
 let lang="th",sample=null,stream=null,paused=false,busy=false,ctrl=null,reqId=0;
 let prev=null,last=null,lastAt=0,backoffUntil=0;
-const STEADY=5,CHANGE=9,BIG=25,MINGAP=350;
+const CHANGE=4,BIG=14,MINGAP=120;   // ไม่รอให้ภาพนิ่ง: ภาพเปลี่ยนนิดเดียวก็แปลใหม่ เปลี่ยนมากก็ตัดคำขอเก่าแล้วแปลภาพใหม่ทันที
+let empty=false;
 
 // ที่อยู่เซิร์ฟเวอร์แปล: เว้นว่างไว้ = ใช้เซิร์ฟเวอร์เดียวกับหน้านี้ (กรณีโฮสต์ index.html กับ server.js ที่เดียวกัน)
 // ถ้าเอา index.html ไปวางที่อื่น ให้ใส่ที่อยู่เต็ม เช่น "https://ชื่อแอป.onrender.com"
@@ -180,11 +181,11 @@ function sig(){
 function diff(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
 
 const big=document.createElement("canvas");
-let imgW=640,imgQ=.58,ema=0;
+let imgW=576,imgQ=.5,ema=0;
 function adapt(ms){            // เน็ตช้า: ส่งภาพเล็กลง เน็ตเร็ว: ค่อยๆ กลับมาคมขึ้น
   ema=ema?ema*.6+ms*.4:ms;
-  if(ema>2000&&imgW>384){imgW=Math.max(384,imgW-96);imgQ=Math.max(.45,imgQ-.04)}
-  else if(ema<900&&imgW<800){imgW=Math.min(800,imgW+64);imgQ=Math.min(.62,imgQ+.02)}
+  if(ema>1800&&imgW>320){imgW=Math.max(320,imgW-96);imgQ=Math.max(.4,imgQ-.04)}
+  else if(ema<700&&imgW<640){imgW=Math.min(640,imgW+64);imgQ=Math.min(.55,imgQ+.02)}
 }
 function grab(){
   const w=Math.min(imgW,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);
@@ -195,7 +196,8 @@ function grab(){
 function render(text){
   const lines=text.split("\n").map(s=>s.trim()).filter(Boolean);
   out.textContent="";out.classList.remove("stale");
-  if(!lines.length||(lines.length===1&&lines[0]==="-")){
+  empty=!lines.length||(lines.length===1&&lines[0]==="-");
+  if(empty){
     const p=document.createElement("p");p.className="hint";p.textContent="ยังไม่พบข้อความ ลองเข้าใกล้อีกนิดหรือเพิ่มแสง";out.appendChild(p);return;
   }
   for(const l of lines){const p=document.createElement("p");p.textContent=l;out.appendChild(p)}
@@ -207,7 +209,8 @@ function promptFor(){
   return "Read all text visible in this photo and translate it into "+name+". Detect the source language yourself. "+
   "Output only the translation, one line per text block, in reading order from top to bottom. Keep it short and natural. "+
   "Do not explain and do not repeat the original. If the text is already in "+name+", copy it as is. "+
-  "If there is no readable text, output a single hyphen.";
+  "The image may be blurry, dark, tilted or partly cut off: still read and translate whatever letters you can make out, even a few words, and never ask for a better photo. "+
+  "If there is no readable text at all, output a single hyphen.";
 }
 
 async function translate(){
@@ -224,7 +227,7 @@ async function translate(){
     if(id!==reqId)return;
     render(text);served++;
     const ms=performance.now()-t0;adapt(ms);
-    speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<640?" (โหมดเน็ตช้า)":"");
+    speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<576?" (โหมดเน็ตช้า)":"");
   }catch(e){
     if(id!==reqId)return;
     last=null;out.classList.remove("stale");
@@ -253,10 +256,9 @@ function tick(){
   if(busy)statusEl.textContent="กำลังแปล… "+Math.floor((performance.now()-lastAt)/1000)+" วิ";
   if(!ready||paused||v.readyState<2||!v.videoWidth||Date.now()<backoffUntil)return;
   if(navigator.onLine===false){statusEl.textContent="ออฟไลน์ รอสัญญาณเน็ต";return}
-  const s=sig(),motion=prev?diff(s,prev):0;prev=s;
-  if(motion>STEADY)return;                 // รอให้ถือกล้องนิ่ง
+  const s=sig();
   const change=last?diff(s,last):99;
-  if(change<CHANGE)return;                 // ภาพเดิม ไม่ต้องแปลซ้ำ
+  if(change<CHANGE&&!(empty&&!busy&&performance.now()-lastAt>1000))return;  // ภาพเดิมไม่แปลซ้ำ แต่ถ้ายังไม่เจอข้อความ ลองใหม่ทุก 1 วิ
   if(busy){if(change>BIG){ctrl.abort();busy=false}else return}
   if(performance.now()-lastAt<MINGAP)return;
   last=s;lastAt=performance.now();translate();
@@ -286,7 +288,7 @@ $("allow").addEventListener("click",async()=>{
   v.srcObject=stream;
   try{await v.play()}catch(_){}
   $("start").hidden=true;$("stage").hidden=false;
-  ready=true;setInterval(tick,150);
+  ready=true;setInterval(tick,100);
 });
 addEventListener("online",()=>{last=null;statusEl.textContent="พร้อมแปล"});
 addEventListener("pagehide",()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
