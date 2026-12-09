@@ -84,7 +84,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 <div class="consent" id="consent" role="dialog" aria-modal="true" aria-labelledby="ct" hidden>
   <div class="card">
     <h2 id="ct">ขออนุญาตใช้กล้อง</h2>
-    <p>หน้านี้ต้องใช้กล้องเพื่ออ่านข้อความตรงหน้าคุณและแปลให้ทันที ภาพจากกล้องจะถูกส่งไปให้ Claude อ่านเป็นระยะ ส่วนหน้านี้ไม่บันทึกภาพหรือวิดีโอไว้ หลังกด “อนุญาต” เบราว์เซอร์จะถามอีกครั้ง</p>
+    <p>หน้านี้ต้องใช้กล้องเพื่ออ่านข้อความตรงหน้าคุณและแปลให้ทันที ภาพจากกล้องจะถูกส่งไปให้บริการ AI อ่านและแปลเป็นระยะ ส่วนหน้านี้ไม่บันทึกภาพหรือวิดีโอไว้ หลังกด “อนุญาต” เบราว์เซอร์จะถามอีกครั้ง</p>
     <div class="row">
       <button class="ghost" id="deny">ไม่ตอนนี้</button>
       <button class="go" id="allow">อนุญาต</button>
@@ -241,13 +241,13 @@ const offlineOn=()=>fallback&&MODE==="server";
 function why(e){
   const c=e&&e.code,st=e&&e.status;
   if(c==="no_server")return "เซิร์ฟเวอร์ไม่ใช่ Web Service";
-  if(c==="no_key")return "ยังไม่ตั้ง ANTHROPIC_API_KEY";
+  if(c==="no_key")return "ยังไม่ตั้งคีย์ AI";
   if(c==="quota")return "โควตาเต็ม";
   if(c==="upstream"){
     if(st===401||st===403)return "API key ผิด";
-    if(st===404)return "ชื่อโมเดลผิด";
-    if(st===400||st===402)return "บัญชี Anthropic ใช้ไม่ได้/เครดิตหมด";
-    return "Claude ตอบผิดพลาด "+st;
+    if(st===404)return "ชื่อโมเดลผิด (ตั้ง MODEL)";
+    if(st===400||st===402)return "บัญชี AI ใช้ไม่ได้/เครดิตหมด";
+    return "AI ตอบผิดพลาด "+st;
   }
   return "เชื่อมต่อ AI ไม่ได้";
 }
@@ -295,7 +295,11 @@ async function run(blob,signal,onText){
     return t;
   }catch(e){
     const c=e&&e.code;
-    if(MODE==="server"&&!signal.aborted&&c!=="rate_limited"){
+    if(MODE==="server"&&!signal.aborted&&c==="rate_limited"){
+      fallback=true;fallbackWhy="ส่งถี่เกินโควตา AI";nextServerTry=Date.now()+8000;
+      return offlineTranslate(blob,signal);
+    }
+    if(MODE==="server"&&!signal.aborted){
       failCount++;
       const hard=c==="upstream"||c==="no_server"||c==="no_key"||c==="quota";
       if(hard||failCount>=2){fallback=true;fallbackWhy=why(e);nextServerTry=Date.now()+(hard?60000:20000)}
@@ -379,13 +383,13 @@ async function translate(){
     else if(c==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";note="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
     else if(c==="upstream"){
       const st=e.status;
-      if(st===401||st===403){paused=true;$("pause").textContent="แปลต่อ";note="API key บนเซิร์ฟเวอร์ไม่ถูกต้อง (401) ตรวจ ANTHROPIC_API_KEY ใน Render"}
-      else if(st===404){paused=true;$("pause").textContent="แปลต่อ";note="ไม่พบโมเดล (404) ตั้ง Environment MODEL เป็น claude-sonnet-5-5"}
-      else if(st===400||st===402){paused=true;$("pause").textContent="แปลต่อ";note="บัญชี Anthropic ใช้ไม่ได้ (เครดิตหมดหรือยังไม่ได้เติม) ดูหน้า Billing: "+String(e.detail||"").slice(0,120)}
-      else{adapt(4000);backoffUntil=Date.now()+3000;note="Claude ตอบกลับผิดพลาด ("+st+") กำลังลองใหม่"}
+      if(st===401||st===403){paused=true;$("pause").textContent="แปลต่อ";note="คีย์ AI บนเซิร์ฟเวอร์ไม่ถูกต้อง (401) ตรวจคีย์ใน Environment ของ Render"}
+      else if(st===404){paused=true;$("pause").textContent="แปลต่อ";note="ไม่พบโมเดล (404) ตรวจค่า MODEL ใน Environment ของ Render"}
+      else if(st===400||st===402){paused=true;$("pause").textContent="แปลต่อ";note="บัญชี AI ใช้ไม่ได้ (เครดิตหมดหรือยังไม่ได้เติม) ดูหน้า Billing: "+String(e.detail||"").slice(0,120)}
+      else{adapt(4000);backoffUntil=Date.now()+3000;note="AI ตอบกลับผิดพลาด ("+st+") กำลังลองใหม่"}
     }
     else if(c==="no_server"){paused=true;$("pause").textContent="แปลต่อ";note="เว็บนี้ไม่ได้รันด้วย server.js (ต้องสร้างเป็น Web Service บน Render)"}
-    else if(c==="no_key"){paused=true;$("pause").textContent="แปลต่อ";note="เซิร์ฟเวอร์ยังไม่ได้ตั้ง ANTHROPIC_API_KEY ใน Environment"}
+    else if(c==="no_key"){paused=true;$("pause").textContent="แปลต่อ";note="เซิร์ฟเวอร์ยังไม่ได้ตั้งคีย์ AI ใน Environment"}
     else if(c==="quota"){paused=true;$("pause").textContent="แปลต่อ";note="โควตาการใช้งานวันนี้เต็มแล้ว ลองใหม่พรุ่งนี้"}
     else{adapt(4000);backoffUntil=Date.now()+1500;note="แปลไม่สำเร็จ กำลังลองใหม่"}
   }finally{

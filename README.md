@@ -3,23 +3,24 @@
 คีย์ถูกเก็บบนเซิร์ฟเวอร์เท่านั้น หน้าเว็บส่งแค่ภาพกับภาษาปลายทางมาที่ /api/translate
 
 ## ขึ้นเว็บที่ Render
-1. สร้าง API key ที่ console.anthropic.com
+1. สร้าง API key ของ AI ที่จะใช้ (เลือกอย่างใดอย่างหนึ่ง): Google Gemini ที่ aistudio.google.com/apikey (มีโควตาฟรี) / OpenAI ที่ platform.openai.com / Anthropic ที่ console.anthropic.com
 2. อัปโหลดโฟลเดอร์นี้ขึ้น GitHub
 3. Render: New > Web Service > เลือก repo นี้
    - Build Command: npm install
    - Start Command: npm start
-   - Environment: ANTHROPIC_API_KEY = คีย์ของคุณ
+   - Environment: GEMINI_API_KEY = คีย์ของคุณ (หรือ OPENAI_API_KEY / ANTHROPIC_API_KEY ตามที่เลือก)
 4. เปิดลิงก์ https ที่ Render ให้ (กล้องมือถือต้องใช้ https)
 
 ## ตัวเลือก (Environment)
 - DAILY_TOTAL  จำนวนครั้งแปลสูงสุดต่อวันทั้งเว็บ (ค่าเริ่มต้น 0 = ไม่จำกัด)
 - DAILY_PER_IP จำนวนครั้งต่อวันต่อผู้ใช้ (0 = ไม่จำกัด)
 - RATE_PER_MIN จำนวนครั้งต่อนาทีต่อผู้ใช้ (0 = ไม่จำกัด)
-- MODEL        ค่าเริ่มต้น claude-haiku-5-5
+- AI_PROVIDER  gemini | openai | anthropic (ถ้าไม่ตั้ง จะเลือกตามคีย์ที่ตั้งไว้ โดยลำดับ gemini > openai > anthropic)
+- MODEL        ชื่อโมเดล (ค่าเริ่มต้น gemini-2.5-flash-lite / gpt-4o-mini / claude-haiku-5-5) ถ้าขึ้นว่าไม่พบโมเดล ให้ตั้งชื่อรุ่นล่าสุดที่ผู้ให้บริการแนะนำ
 - ALLOW_ORIGIN โดเมนที่อนุญาตให้เรียกใช้ (ค่าเริ่มต้น *)
 
 ## รันในเครื่อง
-ANTHROPIC_API_KEY=คีย์ของคุณ npm start แล้วเปิด http://localhost:3000
+GEMINI_API_KEY=คีย์ของคุณ npm start แล้วเปิด http://localhost:3000
 
 ห้ามใส่คีย์ลงในไฟล์ index.html หรือ commit ขึ้น GitHub
 

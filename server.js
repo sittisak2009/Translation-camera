@@ -3,8 +3,10 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 
 const PORT = process.env.PORT || 3000;
-const KEY = process.env.ANTHROPIC_API_KEY;
-const MODEL = process.env.MODEL || "claude-haiku-5-5";
+// เลือกผู้ให้บริการ AI: gemini (Google) | openai | anthropic  ตั้ง AI_PROVIDER เอง หรือปล่อยให้เลือกตามคีย์ที่ตั้งไว้
+const PROVIDER = (process.env.AI_PROVIDER || (process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY ? "openai" : process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY ? "anthropic" : "gemini")).toLowerCase();
+const KEY = PROVIDER === "gemini" ? process.env.GEMINI_API_KEY : PROVIDER === "openai" ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;
+const MODEL = process.env.MODEL || { gemini: "gemini-2.5-flash-lite", openai: "gpt-4o-mini", anthropic: "claude-haiku-5-5" }[PROVIDER];
 const PER_MIN = +process.env.RATE_PER_MIN || 0;      // ต่อ IP ต่อนาที (0 = ไม่จำกัด)
 const DAILY_IP = +process.env.DAILY_PER_IP || 0;   // ต่อ IP ต่อวัน (0 = ไม่จำกัด)
 const DAILY_ALL = +process.env.DAILY_TOTAL || 0;  // ทั้งเว็บต่อวัน (0 = ไม่จำกัด)
@@ -46,6 +48,24 @@ function readBody(req, max) {
     req.on("error", reject);
   });
 }
+// แปลงสตรีมของ Gemini/OpenAI ให้เป็นรูปแบบเดียวกับที่หน้าเว็บอ่านอยู่แล้ว
+async function pipeSSE(up, res, extract) {
+  const dec = new TextDecoder(); let buf = "";
+  for await (const chunk of up.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") continue;
+      try {
+        const t = extract(JSON.parse(data));
+        if (t) res.write("data: " + JSON.stringify({ type: "content_block_delta", delta: { text: t } }) + "\n\n");
+      } catch (_) {}
+    }
+  }
+}
 function promptFor(name) {
   return "Read all text visible in this photo and translate it into " + name + ". Detect the source language yourself. " +
     "Output only the translation, one line per text block, in reading order from top to bottom. Keep it short and natural. " +
@@ -77,21 +97,44 @@ http.createServer(async (req, res) => {
 
       const ac = new AbortController();
       res.on("close", () => ac.abort());
-      const up = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST", signal: ac.signal,
-        headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 200, stream: true,
-          messages: [{ role: "user", content: [
-            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
-            { type: "text", text: promptFor(name) }] }] })
-      });
+      const prompt = promptFor(name);
+      let up;
+      if (PROVIDER === "gemini") {
+        up = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(MODEL) + ":streamGenerateContent?alt=sse", {
+          method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", "x-goog-api-key": KEY },
+          body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: "image/jpeg", data: img } }, { text: prompt }] }],
+            generationConfig: { maxOutputTokens: 300, temperature: 0 } })
+        });
+      } else if (PROVIDER === "openai") {
+        up = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", authorization: "Bearer " + KEY },
+          body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: 200,
+            messages: [{ role: "user", content: [{ type: "text", text: prompt },
+              { type: "image_url", image_url: { url: "data:image/jpeg;base64," + img } }] }] })
+        });
+      } else {
+        up = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
+          body: JSON.stringify({ model: MODEL, max_tokens: 200, stream: true,
+            messages: [{ role: "user", content: [
+              { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
+              { type: "text", text: prompt }] }] })
+        });
+      }
+      if (up.status === 429) return send(res, 429, { error: "rate" });
       if (!up.ok) {
         let detail = ""; try { detail = (await up.text()).slice(0, 300); } catch (_) {}
         console.error("upstream status", up.status, detail);
-        return send(res, 502, { error: "upstream", status: up.status, detail });
+        return send(res, 502, { error: "upstream", provider: PROVIDER, status: up.status, detail });
       }
       res.writeHead(200, { ...CORS, "content-type": "text/event-stream", "cache-control": "no-cache", "x-accel-buffering": "no" });
-      for await (const chunk of up.body) res.write(chunk);
+      if (PROVIDER === "anthropic") { for await (const chunk of up.body) res.write(chunk); }
+      else await pipeSSE(up, res, PROVIDER === "gemini"
+        ? j => (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).map(p => p.text || "").join("")
+        : j => j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content);
       return res.end();
     }
     res.writeHead(404); res.end("not found");
@@ -99,4 +142,4 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500);
     if (!res.writableEnded) res.end();
   }
-}).listen(PORT, () => console.log("พร้อมใช้งานที่พอร์ต " + PORT));
+}).listen(PORT, () => console.log("พร้อมใช้งานที่พอร์ต " + PORT + " | AI: " + PROVIDER + " / " + MODEL + (KEY ? "" : " (ยังไม่ได้ตั้งคีย์!)")));
