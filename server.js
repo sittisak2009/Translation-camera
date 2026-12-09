@@ -75,7 +75,7 @@ http.createServer(async (req, res) => {
       const up = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", signal: ac.signal,
         headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 400, stream: true,
+        body: JSON.stringify({ model: MODEL, max_tokens: 250, stream: true,
           messages: [{ role: "user", content: [
             { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
             { type: "text", text: promptFor(name) }] }] })

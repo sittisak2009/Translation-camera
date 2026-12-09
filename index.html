@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>แปลด้วยกล้อง</title>
-<meta name="claude:search" content="เว็บแปลภาษาด้วยกล้องแบบสด (live camera translator) หันกล้องไปที่ป้าย เมนู หรือเอกสาร แล้วคำแปลขึ้นทันทีโดยไม่ต้องถ่ายรูป เลือกภาษาปลายทางได้ เช่น ไทย อังกฤษ ญี่ปุ่น จีน เกาหลี หน้าจอเป็นภาพจากกล้องเต็มจอ มีแผงคำแปลด้านล่าง คล้ายโหมดกล้องของ Google Lens หรือ Google Translate">
+<title>แปลด้วยกล้อง โดย STUDIO27F</title>
+<meta name="author" content="STUDIO27F">
+<meta name="claude:search" content="เว็บแปลภาษาด้วยกล้องแบบสด (live camera translator) สร้างโดย STUDIO27F หันกล้องไปที่ป้าย เมนู หรือเอกสาร แล้วคำแปลขึ้นทันทีโดยไม่ต้องกดถ่ายรูป เลือกภาษาปลายทางได้ เช่น ไทย อังกฤษ ญี่ปุ่น จีน เกาหลี ใช้ได้ทั้งในหน้า Claude เว็บที่โฮสต์เอง และไฟล์ในเครื่อง หน้าจอเป็นภาพจากกล้องเต็มจอ มีแผงคำแปลด้านล่าง">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
 <style>
@@ -32,6 +33,7 @@ button,select{font:inherit;color:inherit}
 .field input{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px;width:100%}
 .field[hidden]{display:none}
 .note{font-weight:400;color:var(--muted);font-size:.85rem}
+.credit{margin:8px 0 0;text-align:center;font-size:.9rem;font-weight:500;color:var(--muted)}
 .err{color:#D2453D;margin:0;min-height:1.5em}
 .consent{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,8,24,.6)}
 .consent[hidden]{display:none}
@@ -72,8 +74,13 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   <label class="field">แปลเป็นภาษา
     <select id="lang1"></select>
   </label>
+  <label class="field" id="keyRow" hidden>Anthropic API key
+    <input id="key" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <span class="note">ใช้เฉพาะเมื่อเปิดเป็นไฟล์ในเครื่อง เก็บไว้ในเบราว์เซอร์ของคุณเท่านั้น</span>
+  </label>
   <button class="go" id="go">เปิดกล้อง</button>
   <p class="err" id="err" role="alert"></p>
+  <p class="credit">สร้างโดย STUDIO27F</p>
 </main>
 
 <div class="consent" id="consent" role="dialog" aria-modal="true" aria-labelledby="ct" hidden>
@@ -107,6 +114,60 @@ let lang="th",sample=null,stream=null,paused=false,busy=false,ctrl=null,reqId=0;
 let prev=null,last=null,lastAt=0,backoffUntil=0;
 const STEADY=5,CHANGE=9,BIG=25,MINGAP=350;
 
+// เลือกวิธีแปลอัตโนมัติ: Claude (เปิดในหน้า Claude) > เซิร์ฟเวอร์ของเว็บ > API key (ไฟล์ในเครื่อง)
+let MODE="",API_KEY="",served=0,claudeSample=null,ready=false;
+const modeReady=(async()=>{
+  if(window.claude&&claude.use){
+    try{
+      const s=await claude.use("sample");
+      if(s){const lim=s.limits?await s.limits():null;if(!lim||lim.images!==false){claudeSample=s;MODE="claude";return}}
+    }catch(_){}
+    MODE="none";return;
+  }
+  try{
+    const r=await fetch("/healthz",{cache:"no-store"});
+    if(r.ok&&(await r.text()).trim()==="ok"){MODE="server";return}
+  }catch(_){}
+  MODE="key";$("keyRow").hidden=false;
+  try{$("key").value=localStorage.getItem("ak")||""}catch(_){}
+})();
+
+function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=()=>rej(new Error("read"));r.readAsDataURL(blob)})}
+async function readSSE(resp,onText){
+  const rd=resp.body.getReader(),dec=new TextDecoder();let buf="",text="";
+  for(;;){
+    const {done,value}=await rd.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});
+    let i;
+    while((i=buf.indexOf("\n"))>=0){
+      const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
+      if(!line.startsWith("data:"))continue;
+      try{const j=JSON.parse(line.slice(5));
+        if(j.type==="content_block_delta"&&j.delta&&j.delta.text){text+=j.delta.text;onText(text)}}catch(_e){}
+    }
+  }
+  return text;
+}
+async function askModel(blob,signal,onText){
+  if(MODE==="claude"){
+    const r=await claudeSample(promptFor(),{images:[blob],modelTier:"quick",cache:false,signal,
+      onText:({text})=>{if(text&&!/^Thinking/.test(text))onText(text)}});
+    return r.text;
+  }
+  const image=await toB64(blob);
+  let resp;
+  if(MODE==="server"){
+    resp=await fetch("/api/translate",{method:"POST",signal,headers:{"content-type":"application/json"},body:JSON.stringify({image,lang})});
+  }else{
+    resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal,
+      headers:{"content-type":"application/json","x-api-key":API_KEY,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:250,stream:true,
+        messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:image}},{type:"text",text:promptFor()}]}]})});
+  }
+  if(!resp.ok)throw {code:(resp.status===401||resp.status===403)?"bad_key":resp.status===429?"rate_limited":resp.status===503?"quota":"error"};
+  return readSSE(resp,onText);
+}
+
 for(const sel of [$("lang1"),$("lang2")]){
   for(const [c,label] of LANGS){const o=document.createElement("option");o.value=c;o.textContent=label;sel.appendChild(o)}
   sel.value=lang;
@@ -124,11 +185,11 @@ function sig(){
 function diff(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length}
 
 const big=document.createElement("canvas");
-let imgW=800,imgQ=.62,ema=0;
-function adapt(ms){            // slow network: send smaller, lighter frames; fast again: restore
+let imgW=640,imgQ=.58,ema=0;
+function adapt(ms){            // เน็ตช้า: ส่งภาพเล็กลง เน็ตเร็ว: ค่อยๆ กลับมาคมขึ้น
   ema=ema?ema*.6+ms*.4:ms;
-  if(ema>2000&&imgW>400){imgW-=120;imgQ=Math.max(.45,imgQ-.05)}
-  else if(ema<1000&&imgW<800){imgW=Math.min(800,imgW+80);imgQ=Math.min(.62,imgQ+.03)}
+  if(ema>2000&&imgW>384){imgW=Math.max(384,imgW-96);imgQ=Math.max(.45,imgQ-.04)}
+  else if(ema<900&&imgW<800){imgW=Math.min(800,imgW+64);imgQ=Math.min(.62,imgQ+.02)}
 }
 function grab(){
   const w=Math.min(imgW,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);
@@ -146,25 +207,6 @@ function render(text){
 }
 function setBusy(b){sheet.classList.toggle("busy",b);if(b)out.classList.add("stale");statusEl.textContent=b?"กำลังแปล…":(paused?"หยุดชั่วคราว":"พร้อมแปล")}
 
-async function apiSample(prompt,o){
-  const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=()=>rej(new Error("read"));r.readAsDataURL(o.images[0])});
-  const resp=await fetch("/api/translate",{method:"POST",signal:o.signal,headers:{"content-type":"application/json"},body:JSON.stringify({image:b64,lang})});
-  if(!resp.ok){throw {code:resp.status===429?"rate_limited":resp.status===503?"quota":"error"}}
-  const rd=resp.body.getReader(),dec=new TextDecoder();let buf="",text="";
-  for(;;){
-    const {done,value}=await rd.read();if(done)break;
-    buf+=dec.decode(value,{stream:true});
-    let i;
-    while((i=buf.indexOf("\n"))>=0){
-      const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
-      if(!line.startsWith("data:"))continue;
-      try{const j=JSON.parse(line.slice(5));
-        if(j.type==="content_block_delta"&&j.delta&&j.delta.text){text+=j.delta.text;if(o.onText)o.onText({text})}}catch(_e){}
-    }
-  }
-  return {text};
-}
-
 function promptFor(){
   const name=LANGS.find(l=>l[0]===lang)[2];
   return "Read all text visible in this photo and translate it into "+name+". Detect the source language yourself. "+
@@ -175,35 +217,43 @@ function promptFor(){
 
 async function translate(){
   const id=++reqId;busy=true;ctrl=new AbortController();setBusy(true);
-  const t0=performance.now();
+  const t0=performance.now();let note="",timer;
+  // ครั้งแรกรอได้นานกว่า เผื่อมีหน้าต่างขออนุญาตขึ้นมา ครั้งต่อไปเกิน 9 วิ ยกเลิกแล้วลองใหม่
+  const guard=new Promise((_,rej)=>{timer=setTimeout(()=>{ctrl.abort();rej({code:"timeout"})},served===0?25000:9000)});
+  guard.catch(()=>{});
   try{
     const blob=await grab();
-    const r=await sample(promptFor(),{images:[blob],modelTier:"quick",cache:false,signal:ctrl.signal,
-      onText:({text})=>{if(id!==reqId||!text||/^Thinking/.test(text))return;render(text)}});
+    const p=askModel(blob,ctrl.signal,text=>{if(id===reqId)render(text)});
+    p.catch(()=>{});
+    const text=await Promise.race([p,guard]);
     if(id!==reqId)return;
-    render(r.text);
+    render(text);served++;
     const ms=performance.now()-t0;adapt(ms);
-    speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<800?" (โหมดเน็ตช้า)":"");
+    speedEl.textContent="แปลใน "+(ms/1000).toFixed(1)+" วิ"+(imgW<640?" (โหมดเน็ตช้า)":"");
   }catch(e){
     if(id!==reqId)return;
-    last=null;
-    if(e&&e.code==="rate_limited"){backoffUntil=Date.now()+5000;statusEl.textContent="ใช้งานถี่เกินไป รอสักครู่"}
-    else if(e&&e.code==="quota"){paused=true;$("pause").textContent="แปลต่อ";statusEl.textContent="โควตาการใช้งานวันนี้เต็มแล้ว ลองใหม่พรุ่งนี้"}
-    else if(e&&e.code==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";statusEl.textContent="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
-    else{adapt(4000);statusEl.textContent="แปลไม่สำเร็จ กำลังลองใหม่"}
-    out.classList.remove("stale");
+    last=null;out.classList.remove("stale");
+    const c=e&&e.code;
+    if(c==="timeout"){adapt(9000);backoffUntil=Date.now()+800;note="ช้าเกินไป กำลังลองใหม่"}
+    else if(c==="rate_limited"){backoffUntil=Date.now()+5000;note="ใช้งานถี่เกินไป รอสักครู่"}
+    else if(c==="not_granted"){paused=true;$("pause").textContent="แปลต่อ";note="ยังไม่ได้อนุญาตให้ Claude แปล กด “แปลต่อ” เพื่อลองใหม่"}
+    else if(c==="bad_key"){paused=true;$("pause").textContent="แปลต่อ";note="API key ไม่ถูกต้อง โหลดหน้าใหม่แล้วใส่คีย์อีกครั้ง"}
+    else if(c==="quota"){paused=true;$("pause").textContent="แปลต่อ";note="โควตาการใช้งานวันนี้เต็มแล้ว ลองใหม่พรุ่งนี้"}
+    else{adapt(4000);backoffUntil=Date.now()+1500;note="แปลไม่สำเร็จ กำลังลองใหม่"}
   }finally{
-    if(id===reqId){busy=false;sheet.classList.remove("busy");if(statusEl.textContent==="กำลังแปล…")statusEl.textContent=paused?"หยุดชั่วคราว":"พร้อมแปล"}
+    clearTimeout(timer);
+    if(id===reqId){busy=false;sheet.classList.remove("busy");statusEl.textContent=note||(paused?"หยุดชั่วคราว":"พร้อมแปล")}
   }
 }
 
 function tick(){
+  if(busy)statusEl.textContent="กำลังแปล… "+Math.floor((performance.now()-lastAt)/1000)+" วิ";
+  if(!ready||paused||v.readyState<2||!v.videoWidth||Date.now()<backoffUntil)return;
   if(navigator.onLine===false){statusEl.textContent="ออฟไลน์ รอสัญญาณเน็ต";return}
-  if(!sample||paused||v.readyState<2||!v.videoWidth||Date.now()<backoffUntil)return;
   const s=sig(),motion=prev?diff(s,prev):0;prev=s;
-  if(motion>STEADY)return;                 // wait until the camera is held steady
+  if(motion>STEADY)return;                 // รอให้ถือกล้องนิ่ง
   const change=last?diff(s,last):99;
-  if(change<CHANGE)return;                 // same scene, nothing new to translate
+  if(change<CHANGE)return;                 // ภาพเดิม ไม่ต้องแปลซ้ำ
   if(busy){if(change>BIG){ctrl.abort();busy=false}else return}
   if(performance.now()-lastAt<MINGAP)return;
   last=s;lastAt=performance.now();translate();
@@ -215,14 +265,17 @@ $("pause").addEventListener("click",()=>{
   if(!busy)statusEl.textContent=paused?"หยุดชั่วคราว":"พร้อมแปล";
 });
 
-$("go").addEventListener("click",()=>{
-  errEl.textContent="";
+$("go").addEventListener("click",async()=>{
+  errEl.textContent="";await modeReady;
+  if(MODE==="none"){errEl.textContent="ต้องล็อกอิน Claude และอนุญาตให้ใช้ Claude ในหน้านี้ จึงจะแปลได้";return}
+  if(MODE==="key"&&!$("key").value.trim()){errEl.textContent="ใส่ API key ก่อนเปิดกล้อง";$("key").focus();return}
   $("consent").hidden=false;$("allow").focus();
 });
 $("deny").addEventListener("click",()=>{$("consent").hidden=true;errEl.textContent="ยังไม่ได้เปิดกล้อง กด “เปิดกล้อง” เมื่อพร้อม"});
 addEventListener("keydown",e=>{if(e.key==="Escape")$("consent").hidden=true});
 $("allow").addEventListener("click",async()=>{
   const btn=$("allow");btn.disabled=true;errEl.textContent="";$("consent").hidden=true;
+  if(MODE==="key"){API_KEY=$("key").value.trim();try{localStorage.setItem("ak",API_KEY)}catch(_){}}
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
   }catch(e){
@@ -231,12 +284,7 @@ $("allow").addEventListener("click",async()=>{
   v.srcObject=stream;
   try{await v.play()}catch(_){}
   $("start").hidden=true;$("stage").hidden=false;
-  try{
-    sample=apiSample;
-    if(sample&&sample.limits){const lim=await sample.limits();if(lim&&lim.images===false)sample=null}
-  }catch(_){sample=null}
-  if(!sample){statusEl.textContent="หน้านี้ต้องเปิดใน Claude จึงจะแปลได้"}
-  setInterval(tick,150);
+  ready=true;setInterval(tick,150);
 });
 addEventListener("online",()=>{last=null;statusEl.textContent="พร้อมแปล"});
 addEventListener("pagehide",()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});

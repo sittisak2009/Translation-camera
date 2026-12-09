@@ -21,3 +21,11 @@
 ANTHROPIC_API_KEY=คีย์ของคุณ npm start แล้วเปิด http://localhost:3000
 
 ห้ามใส่คีย์ลงในไฟล์ index.html หรือ commit ขึ้น GitHub
+
+## หมายเหตุ
+index.html เป็นไฟล์เดียวกับ studio27f-camera-translator.html เลือกวิธีแปลเองอัตโนมัติ:
+- เปิดผ่านเซิร์ฟเวอร์นี้ (มี /healthz) ใช้ /api/translate ไม่ต้องใส่คีย์
+- เปิดเป็นไฟล์ในเครื่อง จะขึ้นช่องให้ใส่ API key
+- เปิดในหน้า Claude ใช้ Claude ของผู้ดูโดยไม่ต้องใส่คีย์
+
+สร้างโดย STUDIO27F
